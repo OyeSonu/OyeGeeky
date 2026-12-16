@@ -50,18 +50,17 @@ class SwaraViewModel(
         private const val TAG = "SwaraViewModel"
     }
 
-    private val context = appContext.applicationContext
-    private val database = SwaraDatabase.getInstance(context)
-    private val keyVault = ApiKeyVault(context)
+    private val database = SwaraDatabase.getInstance(appContext.applicationContext)
+    private val keyVault = ApiKeyVault(appContext.applicationContext)
     private val geminiService = GeminiVoiceService()
-    private val offlineTtsManager = OfflineTtsManager(context)
+    private val offlineTtsManager = OfflineTtsManager(appContext.applicationContext)
     private val externalClient = ExternalApiTtsClient()
 
-    val recorderManager = VoiceRecorderManager(context)
+    val recorderManager = VoiceRecorderManager(appContext.applicationContext)
     val playerManager = AudioPlayerManager()
 
     private val repository = SwaraRepository(
-        context = context,
+        context = appContext.applicationContext,
         dao = database.swaraDao(),
         keyVault = keyVault,
         geminiService = geminiService,

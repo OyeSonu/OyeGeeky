@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import androidx.core.content.edit
 
 class ApiKeyVault(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(
@@ -9,7 +10,7 @@ class ApiKeyVault(context: Context) {
     )
 
     fun saveKey(configId: String, apiKey: String) {
-        prefs.edit().putString("key_$configId", apiKey.trim()).apply()
+        prefs.edit { putString("key_$configId", apiKey.trim()) }
     }
 
     fun getKey(configId: String): String {
@@ -21,6 +22,6 @@ class ApiKeyVault(context: Context) {
     }
 
     fun deleteKey(configId: String) {
-        prefs.edit().remove("key_$configId").apply()
+        prefs.edit { remove("key_$configId") }
     }
 }

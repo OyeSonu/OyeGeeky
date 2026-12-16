@@ -58,6 +58,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.theme.AcidLime
 import com.example.ui.theme.MintOnline
@@ -125,6 +126,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (_: NoCredentialException) {
+            onUnauthenticated()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -166,6 +169,9 @@ fun onGoogleSignInClicked(
             } else {
                 onAuthError("Unexpected credential type returned.")
             }
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credentials found on device: ${e.message}", e)
+            onAuthError("No Google account found on this device. Add a Google account in Settings and try again.")
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()

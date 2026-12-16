@@ -1,5 +1,6 @@
 package com.example.audio
 
+import android.util.Base64
 import com.example.data.VoiceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,7 +10,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 data class ExternalRemoteVoice(
@@ -151,7 +151,7 @@ class ExternalApiTtsClient {
                     val audios = json.optJSONArray("audios")
                     val b64 = audios?.optString(0).orEmpty()
                     check(b64.isNotBlank()) { "Sarvam AI returned no audio payload." }
-                    val decoded = Base64.getDecoder().decode(b64)
+                    val decoded = Base64.decode(b64, Base64.DEFAULT)
                     decoded to "audio/wav"
                 }
             }
