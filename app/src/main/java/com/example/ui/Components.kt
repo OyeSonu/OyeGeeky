@@ -268,27 +268,10 @@ fun AudioClipCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onTogglePlay)
-                        .testTag("play_clip_${clip.id}"),
-                    color = if (isPlaying) AcidLime else StudioSurfaceHighest,
-                    shape = CircleShape
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause clip" else "Play clip",
-                            tint = if (isPlaying) Color(0xFF0A0D02) else AcidLime
-                        )
-                    }
-                }
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = clip.voiceName,
@@ -320,7 +303,7 @@ fun AudioClipCard(
                 inactiveColor = StudioSurfaceHighest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp)
+                    .height(24.dp)
             )
 
             Text(
@@ -333,29 +316,64 @@ fun AudioClipCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
+                    onClick = onTogglePlay,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (isPlaying) AcidLime else StudioBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isPlaying) AcidLime else StudioSurfaceElevated,
+                        contentColor = if (isPlaying) Color(0xFF0A0D02) else AcidLime
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("play_clip_${clip.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause clip" else "Play clip",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isPlaying) "Pause" else "Play",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedButton(
                     onClick = onShare,
+                    shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, StudioBorder),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier.testTag("share_clip_${clip.id}")
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("share_clip_${clip.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = null,
+                        contentDescription = "Share audio file",
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export Audio", style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Share",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
                 }
 
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_clip_${clip.id}")
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete clip",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = CoralError,
                         modifier = Modifier.size(20.dp)
                     )
                 }

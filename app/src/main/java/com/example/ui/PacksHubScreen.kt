@@ -224,12 +224,12 @@ fun PacksHubScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Device Offline Indian Engines",
+                                    text = "Offline HD Voice Packs (Google TTS)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Install free on-device Hindi, Punjabi & Marathi packs in Android TTS settings for 100% offline speech.",
+                                    text = "Download free neural Hindi, Punjabi & Marathi packs onto your phone for smooth, non-robotic offline audio.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -240,11 +240,11 @@ fun PacksHubScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SystemUpdateAlt,
-                                    contentDescription = "Install offline device voice packs",
+                                    contentDescription = "Download offline device voice packs",
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Install", style = MaterialTheme.typography.labelLarge)
+                                Text("Download", style = MaterialTheme.typography.labelLarge)
                             }
                         }
 
@@ -254,6 +254,11 @@ fun PacksHubScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 offlineLocales.forEach { loc ->
+                                    val badgeText = when {
+                                        loc.localVoiceCount > 0 -> "${loc.languageTag} (${loc.localVoiceCount} HD)"
+                                        loc.isAvailableOffline -> "${loc.languageTag} ✓"
+                                        else -> "${loc.languageTag} • Install"
+                                    }
                                     Surface(
                                         color = if (loc.isAvailableOffline) MintOnline.copy(alpha = 0.14f) else StudioSurfaceElevated,
                                         shape = RoundedCornerShape(50),
@@ -263,7 +268,7 @@ fun PacksHubScreen(
                                         )
                                     ) {
                                         Text(
-                                            text = "${loc.languageTag} ${if (loc.isAvailableOffline) "✓" else "•"}",
+                                            text = badgeText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (loc.isAvailableOffline) MintOnline else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

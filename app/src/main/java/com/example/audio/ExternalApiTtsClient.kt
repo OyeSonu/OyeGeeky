@@ -82,7 +82,9 @@ class ExternalApiTtsClient {
         voiceId: String,
         languageTag: String,
         text: String,
-        speed: Float
+        speed: Float,
+        emotionLabel: String = "Expressive",
+        emotionDirection: String = ""
     ): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotBlank()) { "API key is missing for this external voice provider." }
@@ -94,12 +96,22 @@ class ExternalApiTtsClient {
                 val endpoint = baseUrl.ifBlank { "https://api.elevenlabs.io" }.trimEnd('/') +
                     "/v1/text-to-speech/$safeVoice"
 
+                val (stability, styleExaggeration) = when (emotionLabel.lowercase()) {
+                    "fear", "stress" -> 0.24 to 0.85
+                    "anger" -> 0.22 to 0.90
+                    "sadness" -> 0.30 to 0.78
+                    "suspense" -> 0.34 to 0.72
+                    "joy" -> 0.32 to 0.75
+                    else -> 0.45 to 0.50
+                }
+
                 val payload = JSONObject().apply {
                     put("text", text)
                     put("model_id", safeModel)
                     put("voice_settings", JSONObject().apply {
-                        put("stability", 0.5)
+                        put("stability", stability)
                         put("similarity_boost", 0.78)
+                        put("style", styleExaggeration)
                     })
                 }
 
@@ -128,12 +140,19 @@ class ExternalApiTtsClient {
                     "hi-IN", "pa-IN", "mr-IN", "bn-IN", "en-IN" -> languageTag
                     else -> "hi-IN"
                 }
+                val sarvamLoudness = when (emotionLabel.lowercase()) {
+                    "anger" -> 1.35
+                    "stress", "joy" -> 1.18
+                    "sadness", "suspense" -> 0.85
+                    else -> 1.0
+                }
                 val payload = JSONObject().apply {
                     put("inputs", JSONArray().put(text))
                     put("target_language_code", sarvamLang)
                     put("speaker", voiceId.ifBlank { "meera" })
                     put("model", modelId.ifBlank { "bulbul:v2" })
                     put("pace", speed.coerceIn(0.5f, 2.0f).toDouble())
+                    put("loudness", sarvamLoudness)
                 }
 
                 val req = Request.Builder()
@@ -164,6 +183,9 @@ class ExternalApiTtsClient {
                     put("voice", voiceId.ifBlank { "coral" })
                     put("speed", speed.coerceIn(0.5f, 2.0f).toDouble())
                     put("response_format", "wav")
+                    if (emotionDirection.isNotBlank()) {
+                        put("instructions", emotionDirection)
+                    }
                 }
 
                 val req = Request.Builder()

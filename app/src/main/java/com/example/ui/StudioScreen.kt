@@ -2,8 +2,6 @@ package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +24,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,8 +48,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,21 +61,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.example.ai.EmotionAnalysis
+import com.example.ai.EmotionPresets
+import com.example.audio.OfflineLocaleStatus
+import com.example.audio.OfflineVoiceOption
 import com.example.audio.PlaybackState
 import com.example.data.DownloadState
 import com.example.data.GeneratedClipEntity
 import com.example.data.VoiceModelEntity
 import com.example.ui.theme.AcidLime
+import com.example.ui.theme.CoralError
 import com.example.ui.theme.MintOnline
 import com.example.ui.theme.SaffronAmber
 import com.example.ui.theme.StudioBorder
@@ -82,8 +91,14 @@ fun StudioScreen(
     voices: List<VoiceModelEntity>,
     selectedVoice: VoiceModelEntity?,
     clips: List<GeneratedClipEntity>,
+    offlineLocales: List<OfflineLocaleStatus>,
+    offlineVoices: List<OfflineVoiceOption>,
+    selectedOfflineVoiceId: String?,
     scriptText: String,
-    selectedVibe: String,
+    selectedEmotion: String,
+    emotionIntensity: String,
+    detectedEmotionCue: String?,
+    emotionState: AsyncUiState<EmotionAnalysis>,
     pitch: Float,
     speed: Float,
     preferOffline: Boolean,
@@ -91,12 +106,17 @@ fun StudioScreen(
     polishState: AsyncUiState<String>,
     playbackState: PlaybackState,
     onSelectVoice: (VoiceModelEntity) -> Unit,
+    onSelectOfflineVoice: (String?) -> Unit,
+    onOpenOfflinePackDownloader: () -> Unit,
     onScriptChange: (String) -> Unit,
     onApplyQuickPrompt: (String) -> Unit,
     onPolishWithGemini: () -> Unit,
-    onSelectVibe: (String) -> Unit,
+    onAutoInfuseEmotion: () -> Unit,
+    onSelectEmotion: (String) -> Unit,
+    onSelectEmotionIntensity: (String) -> Unit,
     onPitchChange: (Float) -> Unit,
     onSpeedChange: (Float) -> Unit,
+    onResetToneDefaults: () -> Unit,
     onToggleOffline: (Boolean) -> Unit,
     onGenerateSpeech: (Boolean) -> Unit,
     onTogglePlayClip: (GeneratedClipEntity) -> Unit,
@@ -108,15 +128,18 @@ fun StudioScreen(
 ) {
     val context = LocalContext.current
     var showAccountDialog by remember { mutableStateOf(false) }
+    var showToneControls by remember { mutableStateOf(false) }
+
     val readyVoices = voices.filter { it.downloadState == DownloadState.DOWNLOADED }
     val displayVoices = readyVoices.ifEmpty { voices }
-    val vibes = listOf("Creator Hype", "Podcast Warm", "Desi Comedy", "Storyteller", "Calm Pro")
     val quickPrompts = listOf(
-        "Hindi Reel" to "Aaj ki video mein hum dekhenge kaise ek simple AI script aapke channel ko next level le ja sakti hai!",
-        "Punjabi Vlog" to "Sat Sri Akal dosto! Ajj di reel kuch khaas hon wali hai, end tak zaroor vekhna.",
-        "Bhojpuri Meme" to "Ka ho bhaiya, sab badhiya ba na? Aaj hamni ke dekhajai ki AI se video kaise banavela!",
-        "Marathi Tech" to "Namaskar mandali! Aaj apan pahuya ki smart creator tools tumcha vel kasa vachavtat.",
-        "Hinglish Hook" to "Wait—stop scrolling! Yeh 10-second AI voiceover trick aapki next reel viral kar sakti hai."
+        "Mystery Fear" to "Shh... darwaze ke bahar koi aahat sunai de rahi hai! Raat ke do baje hain... dekhte hain wahan kaun hai.",
+        "Bold Rant" to "Yaar har video mein wahi purani galti! Thoda focus karo—ab naya setup aur clean edit banana hi padega!",
+        "Sad Story" to "Us shaam station par train chhoot gayi... par wahi ek pal meri poori kahani badal gaya.",
+        "Urgent Rush" to "Jaldi karo! Sirf do minute bache hain—export complete hote hi reel upload karni hai!",
+        "Hindi Reel" to "Aaj ki video mein dekhiye kaise ek smart voiceover aapki reel ko double engaging bana deta hai!",
+        "Punjabi Vlog" to "Sat Sri Akal dosto! Ajj da vlog bahut special hone wala hai, end tak zaroor vekhna.",
+        "Marathi Tech" to "Namaskar mandali! Aaj apan pahuya ki smart voice tools tumcha vel kasa vachavtat."
     )
 
     Box(
@@ -127,10 +150,10 @@ fun StudioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header + Engine Mode Switch
+            // Minimal Header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -139,113 +162,136 @@ fun StudioScreen(
                 ) {
                     Column {
                         Text(
-                            text = "AAWAZLAB",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AcidLime
-                        )
-                        Text(
-                            text = "Creator TTS Studio",
+                            text = "AawazLab",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                        Text(
+                            text = "${readyVoices.size} voices • ${clips.size} clips",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    IconButton(
+                        onClick = { showAccountDialog = true },
+                        modifier = Modifier.testTag("account_button")
                     ) {
-                        SwaraPillChip(
-                            label = if (preferOffline) "Offline Mode" else "Free Gemini AI",
-                            selected = !preferOffline,
-                            accentColor = if (preferOffline) MintOnline else AcidLime,
-                            onClick = { onToggleOffline(!preferOffline) },
-                            testTag = "engine_mode_toggle"
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = "Creator account and sign out",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        IconButton(
-                            onClick = { showAccountDialog = true },
-                            modifier = Modifier.testTag("account_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = "Creator account and sign out",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }
 
-            // Hero Studio Card
+            // Clear 2-Way Voice Engine Switch
             item {
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(126.dp),
-                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, StudioBorder)
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_studio_hero),
-                            contentDescription = "AawazLab audio studio waves",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            StudioObsidian.copy(alpha = 0.92f),
-                                            StudioObsidian.copy(alpha = 0.55f)
-                                        )
-                                    )
-                                )
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Voice Mode",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Indian AI Voiceovers",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Text(
-                                    text = "Hindi • Punjabi • Bhojpuri • Marathi • BYO API",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Surface(
-                                        color = AcidLime.copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(50)
+                            EngineModeButton(
+                                label = "Gemini AI",
+                                icon = Icons.Rounded.AutoAwesome,
+                                selected = !preferOffline,
+                                accentColor = AcidLime,
+                                onClick = { onToggleOffline(false) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("engine_gemini_toggle")
+                            )
+                            EngineModeButton(
+                                label = "Offline Device",
+                                icon = Icons.Rounded.PhoneAndroid,
+                                selected = preferOffline,
+                                accentColor = MintOnline,
+                                onClick = { onToggleOffline(true) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("engine_offline_toggle")
+                            )
+                        }
+                        Text(
+                            text = if (preferOffline) {
+                                "Uses downloaded on-device HD voices offline (natural pace, zero safety blocks)."
+                            } else {
+                                "Uses Gemini 3.8 Flash studio AI voice (falls back offline only if unavailable)."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        AnimatedVisibility(visible = preferOffline) {
+                            val indianReadyCount = offlineLocales.count { it.isAvailableOffline }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (offlineVoices.isNotEmpty()) {
+                                            "Offline Packs (${offlineVoices.size} ready • $indianReadyCount/5 Indian)"
+                                        } else {
+                                            "No offline voice pack downloaded yet"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (indianReadyCount > 0) MintOnline else SaffronAmber
+                                    )
+                                    TextButton(
+                                        onClick = onOpenOfflinePackDownloader,
+                                        modifier = Modifier.testTag("download_offline_pack_button")
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = "Download offline HD voice packs",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MintOnline
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "${readyVoices.size} Ready Packs",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = AcidLime,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            text = "Download HD Packs",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MintOnline
                                         )
                                     }
-                                    Surface(
-                                        color = SaffronAmber.copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(50)
-                                    ) {
-                                        Text(
-                                            text = "${clips.size} Exports",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SaffronAmber,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
+                                }
+
+                                if (offlineVoices.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        item {
+                                            SwaraPillChip(
+                                                label = "Auto Match",
+                                                selected = selectedOfflineVoiceId == null,
+                                                accentColor = MintOnline,
+                                                onClick = { onSelectOfflineVoice(null) }
+                                            )
+                                        }
+                                        items(offlineVoices.take(12), key = { it.voiceId }) { opt ->
+                                            SwaraPillChip(
+                                                label = opt.displayName,
+                                                selected = selectedOfflineVoiceId == opt.voiceId,
+                                                accentColor = MintOnline,
+                                                onClick = { onSelectOfflineVoice(opt.voiceId) }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -254,131 +300,54 @@ fun StudioScreen(
                 }
             }
 
-            // Active Voice Model Selector
+            // Compact Voice Picker
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Active Voice Model",
+                            text = "Speaker Voice",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Text(
-                            text = "Browse Packs →",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AcidLime,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenPacksTab)
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
+                        TextButton(
+                            onClick = onOpenPacksTab,
+                            modifier = Modifier.testTag("browse_packs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LibraryAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = AcidLime
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "All Voices",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AcidLime
+                            )
+                        }
                     }
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(displayVoices, key = { it.id }) { voice ->
                             val isSelected = voice.id == selectedVoice?.id
-                            Surface(
-                                modifier = Modifier
-                                    .width(196.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable { onSelectVoice(voice) }
-                                    .testTag("studio_voice_${voice.id}"),
-                                color = if (isSelected) StudioSurfaceHighest else MaterialTheme.colorScheme.surface,
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) AcidLime else StudioBorder
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        VoiceMonogram(
-                                            name = voice.name,
-                                            regionLabel = voice.regionLabel,
-                                            accentColor = if (isSelected) AcidLime else SaffronAmber,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = voice.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = voice.regionLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SaffronAmber
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RatingBadge(rating = voice.averageRating, count = voice.ratingCount)
-                                        EngineBadge(
-                                            category = voice.category,
-                                            engineType = voice.engineType,
-                                            isFree = voice.isFree
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Surface(
-                                modifier = Modifier
-                                    .width(136.dp)
-                                    .height(104.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable(onClick = onOpenPacksTab),
-                                color = StudioSurfaceElevated,
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, StudioBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LibraryAdd,
-                                        contentDescription = "Download more voice packs",
-                                        tint = AcidLime
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "Get Packs / API",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                            SwaraPillChip(
+                                label = "${voice.name} • ${voice.regionLabel}",
+                                selected = isSelected,
+                                accentColor = AcidLime,
+                                onClick = { onSelectVoice(voice) },
+                                testTag = "studio_voice_${voice.id}"
+                            )
                         }
                     }
                 }
             }
 
-            // Creator Script Editor
+            // Minimal Script Card with Clear Buttons
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -387,24 +356,48 @@ fun StudioScreen(
                     border = BorderStroke(1.dp, StudioBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Reel / Video Script",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${scriptText.length} chars",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Your Script",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${scriptText.length} chars",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (scriptText.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { onScriptChange("") },
+                                    modifier = Modifier.testTag("clear_script_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Clear,
+                                        contentDescription = "Clear script",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Clear",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,11 +417,11 @@ fun StudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("script_input"),
-                            minLines = 4,
-                            maxLines = 8,
+                            minLines = 3,
+                            maxLines = 7,
                             placeholder = {
                                 Text(
-                                    "Type in Hindi, Punjabi, Bhojpuri, Marathi, or Hinglish...",
+                                    "Type or paste your Hindi, Punjabi, Marathi, or Hinglish script...",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             },
@@ -443,15 +436,18 @@ fun StudioScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 onClick = onPolishWithGemini,
                                 enabled = polishState !is AsyncUiState.Loading,
+                                shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, VioletPulse.copy(alpha = 0.6f)),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = VioletPulse),
-                                modifier = Modifier.testTag("ai_polish_button")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("ai_polish_button")
                             ) {
                                 if (polishState is AsyncUiState.Loading) {
                                     CircularProgressIndicator(
@@ -467,18 +463,73 @@ fun StudioScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("AI Accent Polish", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "Rewrite Script",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
-                            if (selectedVoice != null) {
+                            OutlinedButton(
+                                onClick = onAutoInfuseEmotion,
+                                enabled = emotionState !is AsyncUiState.Loading,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, SaffronAmber.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SaffronAmber),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("auto_emotion_button")
+                            ) {
+                                if (emotionState is AsyncUiState.Loading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = SaffronAmber
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mood,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = selectedVoice.accentStyle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "Add Emotion",
+                                    style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 8.dp)
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+
+                        if (!detectedEmotionCue.isNullOrBlank()) {
+                            Surface(
+                                color = SaffronAmber.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SaffronAmber.copy(alpha = 0.4f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mood,
+                                        contentDescription = null,
+                                        tint = SaffronAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = detectedEmotionCue,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SaffronAmber
+                                    )
+                                }
                             }
                         }
 
@@ -486,12 +537,17 @@ fun StudioScreen(
                             val err = (polishState as? AsyncUiState.Error)?.message.orEmpty()
                             ErrorNoticeCard(message = err)
                         }
+                        AnimatedVisibility(visible = emotionState is AsyncUiState.Error) {
+                            val err = (emotionState as? AsyncUiState.Error)?.message.orEmpty()
+                            ErrorNoticeCard(message = err)
+                        }
                     }
                 }
             }
 
-            // Vibe & Acoustic Sliders
+            // Minimal Emotion & Tone Controls
             item {
+                val isAutoEmotion = selectedEmotion == "Auto"
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface,
@@ -499,80 +555,205 @@ fun StudioScreen(
                     border = BorderStroke(1.dp, StudioBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Delivery Vibe & Tuning",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Auto-Detect Emotion",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (isAutoEmotion) {
+                                        "Reads script & picks Fear, Anger, Stress, or Sadness."
+                                    } else {
+                                        "Manual emotion locked: $selectedEmotion"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = isAutoEmotion,
+                                onCheckedChange = { checked ->
+                                    onSelectEmotion(if (checked) "Auto" else "Fear")
+                                },
+                                modifier = Modifier.testTag("auto_emotion_switch"),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF0A0D02),
+                                    checkedTrackColor = AcidLime
+                                )
+                            )
+                        }
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(vibes) { vibe ->
+                            items(EmotionPresets.MANUAL_OPTIONS) { emotion ->
+                                val accent = when (emotion) {
+                                    "Fear", "Anger", "Stress" -> CoralError
+                                    "Sadness", "Suspense" -> VioletPulse
+                                    else -> SaffronAmber
+                                }
                                 SwaraPillChip(
-                                    label = vibe,
-                                    selected = selectedVibe == vibe,
-                                    onClick = { onSelectVibe(vibe) }
+                                    label = emotion,
+                                    selected = selectedEmotion == emotion,
+                                    accentColor = accent,
+                                    onClick = { onSelectEmotion(emotion) },
+                                    testTag = "emotion_chip_${emotion.lowercase()}"
                                 )
                             }
                         }
 
+                        // Intensity segmented row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                            EmotionPresets.INTENSITIES.forEach { level ->
+                                val isActive = emotionIntensity == level
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onSelectEmotionIntensity(level) }
+                                        .testTag("intensity_${level.lowercase()}"),
+                                    color = if (isActive) SaffronAmber else StudioSurfaceElevated,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = if (isActive) null else BorderStroke(1.dp, StudioBorder)
                                 ) {
-                                    Text("Speed", style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        text = String.format(Locale.US, "%.2fx", speed),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = AcidLime
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = level,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isActive) Color(0xFF1A0A00) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
-                                Slider(
-                                    value = speed,
-                                    onValueChange = onSpeedChange,
-                                    valueRange = 0.75f..1.35f,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = AcidLime,
-                                        activeTrackColor = AcidLime
-                                    )
+                            }
+                        }
+
+                        // Collapsible Speed & Pitch Tuning Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showToneControls = !showToneControls }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Speed %.2fx • Pitch %.2f",
+                                    speed,
+                                    pitch
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (showToneControls) "Hide" else "Adjust",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AcidLime
+                                )
+                                Icon(
+                                    imageVector = if (showToneControls) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showToneControls) "Hide speed and pitch" else "Adjust speed and pitch",
+                                    tint = AcidLime,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
 
-                            Column(modifier = Modifier.weight(1f)) {
+                        AnimatedVisibility(visible = showToneControls) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    Text("Pitch", style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        text = String.format(Locale.US, "%.2f", pitch),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SaffronAmber
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Speed", style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                text = String.format(Locale.US, "%.2fx", speed),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = AcidLime
+                                            )
+                                        }
+                                        Slider(
+                                            value = speed,
+                                            onValueChange = onSpeedChange,
+                                            valueRange = 0.75f..1.35f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = AcidLime,
+                                                activeTrackColor = AcidLime
+                                            )
+                                        )
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Pitch", style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                text = String.format(Locale.US, "%.2f", pitch),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = SaffronAmber
+                                            )
+                                        }
+                                        Slider(
+                                            value = pitch,
+                                            onValueChange = onPitchChange,
+                                            valueRange = 0.75f..1.35f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = SaffronAmber,
+                                                activeTrackColor = SaffronAmber
+                                            )
+                                        )
+                                    }
                                 }
-                                Slider(
-                                    value = pitch,
-                                    onValueChange = onPitchChange,
-                                    valueRange = 0.75f..1.35f,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = SaffronAmber,
-                                        activeTrackColor = SaffronAmber
+
+                                OutlinedButton(
+                                    onClick = onResetToneDefaults,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, StudioBorder),
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Reset 1.0x", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Generate CTA + Transparent Error State with Offline Fallback
+            // Primary Generate Button + Fallback / Error Notice
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -584,7 +765,7 @@ fun StudioScreen(
                             .testTag("generate_tts_button"),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AcidLime,
+                            containerColor = if (preferOffline) MintOnline else AcidLime,
                             contentColor = Color(0xFF0A0D02)
                         )
                     ) {
@@ -596,34 +777,73 @@ fun StudioScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (preferOffline) "Synthesizing Offline..." else "Generating AI Speech...",
+                                text = if (preferOffline) "Creating Offline Voice..." else "Generating Voice...",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
                             Icon(
-                                imageVector = if (preferOffline) Icons.Rounded.CloudOff else Icons.Rounded.GraphicEq,
+                                imageVector = if (preferOffline) Icons.Rounded.PhoneAndroid else Icons.Rounded.GraphicEq,
                                 contentDescription = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (preferOffline) "Generate Offline Voiceover" else "Generate Voiceover",
+                                text = if (preferOffline) "Generate Offline Voice" else "Generate AI Voice",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
+                    val fallbackNote = (ttsState as? AsyncUiState.Success)?.note
+                    if (!fallbackNote.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MintOnline.copy(alpha = 0.12f),
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MintOnline.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MintOnline,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = fallbackNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
                     if (ttsState is AsyncUiState.Error) {
+                        val needsPack = ttsState.message.contains("download", ignoreCase = true) ||
+                            ttsState.message.contains("offline", ignoreCase = true) ||
+                            ttsState.message.contains("pack", ignoreCase = true)
                         ErrorNoticeCard(
                             message = ttsState.message,
-                            actionLabel = if (!preferOffline) "Use Offline Device Voice Instead" else null,
-                            onActionClick = if (!preferOffline) {
-                                {
-                                    onToggleOffline(true)
-                                    onGenerateSpeech(true)
+                            actionLabel = when {
+                                needsPack -> "Download Offline HD Voice Pack"
+                                !preferOffline -> "Use Offline Device Voice"
+                                else -> null
+                            },
+                            onActionClick = when {
+                                needsPack -> onOpenOfflinePackDownloader
+                                !preferOffline -> {
+                                    {
+                                        onToggleOffline(true)
+                                        onGenerateSpeech(true)
+                                    }
                                 }
-                            } else null
+                                else -> null
+                            }
                         )
                     }
                 }
@@ -632,7 +852,7 @@ fun StudioScreen(
             // Recent Clips
             item {
                 Text(
-                    text = "Generated Voiceovers (${clips.size})",
+                    text = "Saved Voiceovers (${clips.size})",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -647,7 +867,7 @@ fun StudioScreen(
                         border = BorderStroke(1.dp, StudioBorder)
                     ) {
                         Row(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -657,7 +877,7 @@ fun StudioScreen(
                                 tint = AcidLime
                             )
                             Text(
-                                text = "Hit Generate Voiceover above to create a ready-to-export .wav clip for Reels, Shorts, or CapCut.",
+                                text = "Tap Generate above to create an audio clip you can play or share anywhere.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -676,7 +896,7 @@ fun StudioScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
 
@@ -686,7 +906,7 @@ fun StudioScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
-                    text = "AawazLab Creator Account",
+                    text = "AawazLab Account",
                     style = MaterialTheme.typography.titleLarge
                 )
             },
@@ -702,7 +922,7 @@ fun StudioScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Your cloned voice profiles, clip history, and community pack ratings sync automatically across devices.",
+                        text = "Your cloned voices, clips, and pack ratings sync across devices.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -735,5 +955,49 @@ fun StudioScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun EngineModeButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = if (selected) accentColor else StudioSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = if (selected) null else BorderStroke(1.dp, StudioBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Color(0xFF0A0D02) else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) Color(0xFF0A0D02) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

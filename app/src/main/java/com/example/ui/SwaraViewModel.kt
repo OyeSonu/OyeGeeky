@@ -5,12 +5,14 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.EmotionAnalysis
 import com.example.ai.GeminiVoiceService
 import com.example.audio.AudioPlayerManager
 import com.example.audio.ExternalApiTtsClient
 import com.example.audio.ExternalRemoteVoice
 import com.example.audio.OfflineLocaleStatus
 import com.example.audio.OfflineTtsManager
+import com.example.audio.OfflineVoiceOption
 import com.example.audio.PlaybackState
 import com.example.audio.RecordingState
 import com.example.audio.VoiceRecorderManager
@@ -94,6 +96,18 @@ class SwaraViewModel(
     private val _selectedVibe = MutableStateFlow("Creator Hype")
     val selectedVibe: StateFlow<String> = _selectedVibe.asStateFlow()
 
+    private val _selectedEmotion = MutableStateFlow("Auto")
+    val selectedEmotion: StateFlow<String> = _selectedEmotion.asStateFlow()
+
+    private val _emotionIntensity = MutableStateFlow("Expressive")
+    val emotionIntensity: StateFlow<String> = _emotionIntensity.asStateFlow()
+
+    private val _detectedEmotionCue = MutableStateFlow<String?>(null)
+    val detectedEmotionCue: StateFlow<String?> = _detectedEmotionCue.asStateFlow()
+
+    private val _emotionState = MutableStateFlow<AsyncUiState<EmotionAnalysis>>(AsyncUiState.Idle)
+    val emotionState: StateFlow<AsyncUiState<EmotionAnalysis>> = _emotionState.asStateFlow()
+
     private val _pitch = MutableStateFlow(1.0f)
     val pitch: StateFlow<Float> = _pitch.asStateFlow()
 
@@ -117,6 +131,12 @@ class SwaraViewModel(
 
     private val _offlineLocales = MutableStateFlow<List<OfflineLocaleStatus>>(emptyList())
     val offlineLocales: StateFlow<List<OfflineLocaleStatus>> = _offlineLocales.asStateFlow()
+
+    private val _offlineVoices = MutableStateFlow<List<OfflineVoiceOption>>(emptyList())
+    val offlineVoices: StateFlow<List<OfflineVoiceOption>> = _offlineVoices.asStateFlow()
+
+    private val _selectedOfflineVoiceId = MutableStateFlow<String?>(null)
+    val selectedOfflineVoiceId: StateFlow<String?> = _selectedOfflineVoiceId.asStateFlow()
 
     private val _apiVoicesResult = MutableStateFlow<AsyncUiState<List<ExternalRemoteVoice>>>(AsyncUiState.Idle)
     val apiVoicesResult: StateFlow<AsyncUiState<List<ExternalRemoteVoice>>> = _apiVoicesResult.asStateFlow()
@@ -178,13 +198,18 @@ class SwaraViewModel(
     fun refreshOfflineStatuses() {
         viewModelScope.launch {
             _offlineLocales.value = repository.getOfflineLocaleStatuses()
+            _offlineVoices.value = repository.getLocalOfflineVoices()
         }
+    }
+
+    fun selectOfflineVoice(voiceId: String?) {
+        _selectedOfflineVoiceId.value = voiceId
     }
 
     fun openDeviceTtsInstaller(activityContext: Context) {
         val opened = repository.openDeviceTtsInstaller(activityContext)
         if (!opened) {
-            _bannerMessage.value = "Open Android Settings > Accessibility > Text-to-speech output to install Indian voice packs."
+            _bannerMessage.value = "Open Android Settings > Accessibility > Text-to-speech output to download Indian HD voice packs."
         }
     }
 
@@ -196,6 +221,7 @@ class SwaraViewModel(
 
     fun updateScriptText(value: String) {
         _scriptText.value = value
+        _detectedEmotionCue.value = null
         if (_ttsState.value is AsyncUiState.Error) {
             _ttsState.value = AsyncUiState.Idle
         }
@@ -203,10 +229,50 @@ class SwaraViewModel(
 
     fun applyQuickPrompt(script: String) {
         _scriptText.value = script
+        _detectedEmotionCue.value = null
     }
 
     fun selectVibe(vibe: String) {
         _selectedVibe.value = vibe
+    }
+
+    fun selectEmotion(emotion: String) {
+        _selectedEmotion.value = emotion
+        _detectedEmotionCue.value = null
+    }
+
+    fun selectEmotionIntensity(intensity: String) {
+        _emotionIntensity.value = intensity
+    }
+
+    fun autoInfuseEmotion(voice: VoiceModelEntity?) {
+        val current = _scriptText.value.trim()
+        if (current.isEmpty()) {
+            _emotionState.value = AsyncUiState.Error("Enter a script first so AI can detect and add emotion.")
+            return
+        }
+        viewModelScope.launch {
+            _emotionState.value = AsyncUiState.Loading
+            try {
+                val analysis = repository.resolveEmotionForScript(
+                    script = current,
+                    requestedEmotion = _selectedEmotion.value,
+                    intensity = _emotionIntensity.value,
+                    accentStyle = voice?.accentStyle ?: "Indian Creator",
+                    vibe = _selectedVibe.value,
+                    allowNetwork = !_preferOffline.value
+                )
+                _scriptText.value = analysis.expressiveScript
+                _detectedEmotionCue.value = "${analysis.emotion}: ${analysis.cueSummary}"
+                _emotionState.value = AsyncUiState.Success(analysis)
+                _bannerMessage.value = "Auto-Emotion: ${analysis.emotion} (${analysis.cueSummary})"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Auto-emotion analysis failed", e)
+                _emotionState.value = AsyncUiState.Error(e.localizedMessage ?: "Unable to analyze emotion.")
+            }
+        }
     }
 
     fun updatePitch(value: Float) {
@@ -215,6 +281,11 @@ class SwaraViewModel(
 
     fun updateSpeed(value: Float) {
         _speed.value = value
+    }
+
+    fun resetToneDefaults() {
+        _pitch.value = 1.0f
+        _speed.value = 1.0f
     }
 
     fun setPreferOffline(offline: Boolean) {
@@ -244,7 +315,7 @@ class SwaraViewModel(
     fun polishScript(voice: VoiceModelEntity?) {
         val current = _scriptText.value.trim()
         if (current.isEmpty()) {
-            _polishState.value = AsyncUiState.Error("Enter a few lines first before polishing with Gemini.")
+            _polishState.value = AsyncUiState.Error("Enter a few lines first before rewriting your script.")
             return
         }
         val targetAccent = voice?.accentStyle ?: "Delhi Urban Hindi"
@@ -265,7 +336,7 @@ class SwaraViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Script polish failed", e)
                 _polishState.value = AsyncUiState.Error(
-                    e.localizedMessage ?: "Unable to polish script. Check your internet connection."
+                    e.localizedMessage ?: "Unable to rewrite script. Check your internet connection."
                 )
             }
         }
@@ -286,18 +357,25 @@ class SwaraViewModel(
         viewModelScope.launch {
             _ttsState.value = AsyncUiState.Loading
             try {
-                val clip = repository.generateSpeechClip(
+                val result = repository.generateSpeechClip(
                     voice = voice,
                     script = text,
                     vibe = _selectedVibe.value,
+                    selectedEmotion = _selectedEmotion.value,
+                    emotionIntensity = _emotionIntensity.value,
                     pitch = _pitch.value,
                     speed = _speed.value,
-                    preferOffline = useOffline
+                    preferOffline = useOffline,
+                    preferredOfflineVoiceId = _selectedOfflineVoiceId.value
                 )
-                _ttsState.value = AsyncUiState.Success(clip)
-                playerManager.playFile(clip.id, clip.audioFilePath)
+                _detectedEmotionCue.value = "${result.emotion.emotion}: ${result.emotion.cueSummary}"
+                _ttsState.value = AsyncUiState.Success(result.clip, result.fallbackNotice)
+                if (!result.fallbackNotice.isNullOrBlank()) {
+                    _bannerMessage.value = result.fallbackNotice
+                }
+                playerManager.playFile(result.clip.id, result.clip.audioFilePath)
 
-                firestoreSync.syncClip(clip).onFailure { err ->
+                firestoreSync.syncClip(result.clip).onFailure { err ->
                     Log.w(TAG, "Clip cloud sync skipped/failed: ${err.message}")
                 }
             } catch (e: CancellationException) {
@@ -305,7 +383,7 @@ class SwaraViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "TTS generation failed", e)
                 _ttsState.value = AsyncUiState.Error(
-                    e.localizedMessage ?: "Speech generation failed. Try Offline Device TTS or verify connection."
+                    e.localizedMessage ?: "Speech generation failed. Try Offline Device mode or verify your device voice engine."
                 )
             }
         }

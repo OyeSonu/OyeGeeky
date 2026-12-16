@@ -2,11 +2,15 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.ai.EmotionAnalysis
+import com.example.ai.EmotionPresets
 import com.example.ai.GeminiVoiceService
 import com.example.audio.ExternalApiTtsClient
 import com.example.audio.ExternalRemoteVoice
 import com.example.audio.OfflineLocaleStatus
+import com.example.audio.OfflinePackMissingException
 import com.example.audio.OfflineTtsManager
+import com.example.audio.OfflineVoiceOption
 import com.example.audio.WavUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +40,10 @@ class SwaraRepository(
 
     suspend fun getOfflineLocaleStatuses(): List<OfflineLocaleStatus> {
         return offlineTtsManager.getIndianLanguageStatuses()
+    }
+
+    suspend fun getLocalOfflineVoices(): List<OfflineVoiceOption> {
+        return offlineTtsManager.getLocalOfflineVoices()
     }
 
     fun openDeviceTtsInstaller(activityContext: Context): Boolean {
@@ -140,7 +148,8 @@ class SwaraRepository(
                     languageTag = voice.languageTag,
                     pitch = voice.pitch,
                     speed = voice.speed,
-                    targetFile = sampleOut
+                    targetFile = sampleOut,
+                    voiceHint = voice.geminiVoiceName
                 )
             }
 
@@ -324,27 +333,77 @@ class SwaraRepository(
         )
     }
 
+    suspend fun resolveEmotionForScript(
+        script: String,
+        requestedEmotion: String,
+        intensity: String,
+        accentStyle: String,
+        vibe: String,
+        allowNetwork: Boolean
+    ): EmotionAnalysis = withContext(Dispatchers.IO) {
+        if (!allowNetwork) {
+            return@withContext EmotionPresets.detectLocally(script, requestedEmotion, intensity)
+        }
+        runCatching {
+            geminiService.analyzeAndInfuseEmotion(
+                script = script,
+                requestedEmotion = requestedEmotion,
+                intensity = intensity,
+                accentStyle = accentStyle,
+                vibe = vibe
+            )
+        }.getOrElse {
+            EmotionPresets.detectLocally(script, requestedEmotion, intensity)
+        }
+    }
+
+    data class SpeechGenerationResult(
+        val clip: GeneratedClipEntity,
+        val emotion: EmotionAnalysis,
+        val fallbackNotice: String? = null
+    )
+
     suspend fun generateSpeechClip(
         voice: VoiceModelEntity,
         script: String,
         vibe: String,
+        selectedEmotion: String,
+        emotionIntensity: String,
         pitch: Float,
         speed: Float,
-        preferOffline: Boolean
-    ): GeneratedClipEntity = withContext(Dispatchers.IO) {
+        preferOffline: Boolean,
+        preferredOfflineVoiceId: String? = null
+    ): SpeechGenerationResult = withContext(Dispatchers.IO) {
+        val emotionAnalysis = resolveEmotionForScript(
+            script = script,
+            requestedEmotion = selectedEmotion,
+            intensity = emotionIntensity,
+            accentStyle = voice.accentStyle,
+            vibe = vibe,
+            allowNetwork = !preferOffline
+        )
+
+        val effectiveScript = emotionAnalysis.expressiveScript.ifBlank { script }
+        val effectivePitch = (pitch * emotionAnalysis.pitchMultiplier).coerceIn(0.65f, 1.45f)
+        val effectiveSpeed = (speed * emotionAnalysis.speedMultiplier).coerceIn(0.68f, 1.45f)
+
         val clipsDir = File(context.filesDir, "generated_clips").apply { mkdirs() }
         val baseOut = File(clipsDir, "clip_${System.currentTimeMillis()}.wav")
 
+        var fallbackNotice: String? = null
         val (finalFile, engineLabel) = when {
             preferOffline || voice.engineType == VoiceEngine.OFFLINE_SYSTEM -> {
                 val wav = offlineTtsManager.synthesizeToWav(
-                    text = script,
+                    text = effectiveScript,
                     languageTag = voice.languageTag,
-                    pitch = pitch,
-                    speed = speed,
-                    targetFile = baseOut
+                    pitch = effectivePitch,
+                    speed = effectiveSpeed,
+                    targetFile = baseOut,
+                    emotionLabel = emotionAnalysis.emotion,
+                    voiceHint = voice.geminiVoiceName,
+                    preferredOfflineVoiceId = preferredOfflineVoiceId
                 )
-                wav to "Offline Device TTS"
+                wav to "Offline HD Voice"
             }
 
             voice.engineType in listOf(
@@ -361,8 +420,10 @@ class SwaraRepository(
                     modelId = voice.externalModelId,
                     voiceId = voice.externalVoiceId,
                     languageTag = voice.languageTag,
-                    text = script,
-                    speed = speed
+                    text = effectiveScript,
+                    speed = effectiveSpeed,
+                    emotionLabel = emotionAnalysis.emotion,
+                    emotionDirection = emotionAnalysis.performanceDirection
                 )
                 val out = WavUtils.ensurePlayableAudioFile(bytes, mime, baseOut)
                 val label = when (voice.engineType) {
@@ -375,33 +436,73 @@ class SwaraRepository(
             }
 
             else -> {
-                val result = geminiService.generateSpeechAudio(
-                    script = script,
-                    baseVoiceName = voice.geminiVoiceName,
-                    languageTag = voice.languageTag,
-                    stylePrompt = voice.stylePrompt,
-                    vibe = vibe,
-                    speed = speed
-                )
-                val out = WavUtils.ensurePlayableAudioFile(result.bytes, result.mimeType, baseOut)
-                out to "Gemini Flash TTS (Free)"
+                try {
+                    val result = geminiService.generateSpeechAudio(
+                        script = effectiveScript,
+                        baseVoiceName = voice.geminiVoiceName,
+                        languageTag = voice.languageTag,
+                        stylePrompt = voice.stylePrompt,
+                        vibe = vibe,
+                        speed = effectiveSpeed,
+                        emotionLabel = emotionAnalysis.emotion,
+                        emotionDirection = emotionAnalysis.performanceDirection,
+                        emotionIntensity = emotionIntensity
+                    )
+                    val out = WavUtils.ensurePlayableAudioFile(result.bytes, result.mimeType, baseOut)
+                    out to "Gemini AI Voice"
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (cloudErr: Exception) {
+                    android.util.Log.w("SwaraRepository", "Gemini TTS failed, trying Offline HD Voice fallback", cloudErr)
+                    fallbackNotice = if (geminiService.isSafetyStopError(cloudErr)) {
+                        "Gemini safety filter paused this script, so Offline HD Voice generated it instead."
+                    } else {
+                        val shortReason = cloudErr.localizedMessage?.take(70)?.takeIf { it.isNotBlank() } ?: "cloud unavailable"
+                        "Played using Offline HD Voice ($shortReason)."
+                    }
+                    try {
+                        val offlineOut = offlineTtsManager.synthesizeToWav(
+                            text = effectiveScript,
+                            languageTag = voice.languageTag,
+                            pitch = effectivePitch,
+                            speed = effectiveSpeed,
+                            targetFile = baseOut,
+                            emotionLabel = emotionAnalysis.emotion,
+                            voiceHint = voice.geminiVoiceName,
+                            preferredOfflineVoiceId = preferredOfflineVoiceId
+                        )
+                        offlineOut to "Offline HD Voice"
+                    } catch (offlineErr: Exception) {
+                        val cloudMsg = cloudErr.localizedMessage ?: "Gemini error"
+                        val offMsg = offlineErr.localizedMessage ?: "Offline voice pack not installed"
+                        if (offlineErr is OfflinePackMissingException) {
+                            throw OfflinePackMissingException("Cloud: $cloudMsg. $offMsg")
+                        }
+                        throw IllegalStateException("Cloud: $cloudMsg. Offline: $offMsg", offlineErr)
+                    }
+                }
             }
         }
 
         val metrics = WavUtils.analyzeAudioFile(finalFile)
+        val combinedVibe = "${emotionAnalysis.emotion} • $emotionIntensity".take(60)
         val clip = GeneratedClipEntity(
             id = "clip_${UUID.randomUUID().toString().take(8)}",
             voiceId = voice.id,
             voiceName = voice.name,
             languageTag = voice.languageTag,
             scriptText = script,
-            vibe = vibe,
+            vibe = combinedVibe,
             engineLabel = engineLabel,
             audioFilePath = finalFile.absolutePath,
             durationMs = metrics.durationMs.coerceAtLeast(1000L)
         )
         dao.insertClip(clip)
-        clip
+        SpeechGenerationResult(
+            clip = clip,
+            emotion = emotionAnalysis,
+            fallbackNotice = fallbackNotice
+        )
     }
 
     suspend fun deleteClip(clip: GeneratedClipEntity) = withContext(Dispatchers.IO) {

@@ -40,6 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -169,9 +172,14 @@ fun AawazLabApp(
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
     val apiConfigs by viewModel.apiConfigs.collectAsStateWithLifecycle()
     val offlineLocales by viewModel.offlineLocales.collectAsStateWithLifecycle()
+    val offlineVoices by viewModel.offlineVoices.collectAsStateWithLifecycle()
+    val selectedOfflineVoiceId by viewModel.selectedOfflineVoiceId.collectAsStateWithLifecycle()
     val selectedVoiceId by viewModel.selectedVoiceId.collectAsStateWithLifecycle()
     val scriptText by viewModel.scriptText.collectAsStateWithLifecycle()
-    val selectedVibe by viewModel.selectedVibe.collectAsStateWithLifecycle()
+    val selectedEmotion by viewModel.selectedEmotion.collectAsStateWithLifecycle()
+    val emotionIntensity by viewModel.emotionIntensity.collectAsStateWithLifecycle()
+    val detectedEmotionCue by viewModel.detectedEmotionCue.collectAsStateWithLifecycle()
+    val emotionState by viewModel.emotionState.collectAsStateWithLifecycle()
     val pitch by viewModel.pitch.collectAsStateWithLifecycle()
     val speed by viewModel.speed.collectAsStateWithLifecycle()
     val preferOffline by viewModel.preferOffline.collectAsStateWithLifecycle()
@@ -183,6 +191,19 @@ fun AawazLabApp(
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val apiVoicesResult by viewModel.apiVoicesResult.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshOfflineStatuses()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val selectedVoice = remember(voices, selectedVoiceId) {
         voices.firstOrNull { it.id == selectedVoiceId } ?: voices.firstOrNull()
@@ -285,8 +306,14 @@ fun AawazLabApp(
                         voices = voices,
                         selectedVoice = selectedVoice,
                         clips = clips,
+                        offlineLocales = offlineLocales,
+                        offlineVoices = offlineVoices,
+                        selectedOfflineVoiceId = selectedOfflineVoiceId,
                         scriptText = scriptText,
-                        selectedVibe = selectedVibe,
+                        selectedEmotion = selectedEmotion,
+                        emotionIntensity = emotionIntensity,
+                        detectedEmotionCue = detectedEmotionCue,
+                        emotionState = emotionState,
                         pitch = pitch,
                         speed = speed,
                         preferOffline = preferOffline,
@@ -294,12 +321,17 @@ fun AawazLabApp(
                         polishState = polishState,
                         playbackState = playbackState,
                         onSelectVoice = viewModel::selectVoice,
+                        onSelectOfflineVoice = viewModel::selectOfflineVoice,
+                        onOpenOfflinePackDownloader = { viewModel.openDeviceTtsInstaller(context) },
                         onScriptChange = viewModel::updateScriptText,
                         onApplyQuickPrompt = viewModel::applyQuickPrompt,
                         onPolishWithGemini = { viewModel.polishScript(selectedVoice) },
-                        onSelectVibe = viewModel::selectVibe,
+                        onAutoInfuseEmotion = { viewModel.autoInfuseEmotion(selectedVoice) },
+                        onSelectEmotion = viewModel::selectEmotion,
+                        onSelectEmotionIntensity = viewModel::selectEmotionIntensity,
                         onPitchChange = viewModel::updatePitch,
                         onSpeedChange = viewModel::updateSpeed,
+                        onResetToneDefaults = viewModel::resetToneDefaults,
                         onToggleOffline = viewModel::setPreferOffline,
                         onGenerateSpeech = { forceOffline -> viewModel.generateSpeech(selectedVoice, forceOffline) },
                         onTogglePlayClip = viewModel::togglePlayClip,
