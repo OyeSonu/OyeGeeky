@@ -191,6 +191,7 @@ fun AawazLabApp(
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val apiVoicesResult by viewModel.apiVoicesResult.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+    val isExportingClip by viewModel.isExportingClip.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -337,6 +338,14 @@ fun AawazLabApp(
                         onTogglePlayClip = viewModel::togglePlayClip,
                         onDeleteClip = viewModel::deleteClip,
                         onOpenPacksTab = { navigateTopLevel(Routes.PACKS) },
+                        isExportingClip = isExportingClip,
+                        onClipFileMissingForDownload = viewModel::notifyClipMissingForDownload,
+                        onDownloadClipToDownloads = { clip, format, onDone ->
+                            viewModel.downloadClipToDownloads(context, clip, format, onDone)
+                        },
+                        onDownloadClipToUri = { clip, format, uri, fileName, onDone ->
+                            viewModel.downloadClipToUri(context, clip, format, uri, fileName, onDone)
+                        },
                         userDisplayName = userDisplayName,
                         onSignOutClick = {
                             viewModel.stopActiveAudio()

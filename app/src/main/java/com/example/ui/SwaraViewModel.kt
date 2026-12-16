@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.EmotionAnalysis
 import com.example.ai.GeminiVoiceService
+import com.example.audio.AudioExportFormat
+import com.example.audio.AudioExportManager
 import com.example.audio.AudioPlayerManager
 import com.example.audio.ExternalApiTtsClient
 import com.example.audio.ExternalRemoteVoice
@@ -143,6 +145,9 @@ class SwaraViewModel(
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
+
+    private val _isExportingClip = MutableStateFlow(false)
+    val isExportingClip: StateFlow<Boolean> = _isExportingClip.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -303,6 +308,85 @@ class SwaraViewModel(
             return
         }
         playerManager.togglePlay(clip.id, clip.audioFilePath)
+    }
+
+    fun isClipFileAvailable(clip: GeneratedClipEntity): Boolean {
+        return clip.audioFilePath.isNotBlank() && File(clip.audioFilePath).exists()
+    }
+
+    fun notifyClipMissingForDownload() {
+        _bannerMessage.value = "This synced clip's audio is on another device. Generate it here first to download."
+    }
+
+    fun downloadClipToDownloads(
+        context: Context,
+        clip: GeneratedClipEntity,
+        format: AudioExportFormat,
+        onComplete: () -> Unit
+    ) {
+        if (!isClipFileAvailable(clip)) {
+            notifyClipMissingForDownload()
+            return
+        }
+        viewModelScope.launch {
+            _isExportingClip.value = true
+            try {
+                val result = AudioExportManager.saveToPublicDownloads(
+                    context = context.applicationContext,
+                    sourcePath = clip.audioFilePath,
+                    voiceName = clip.voiceName,
+                    format = format
+                )
+                _bannerMessage.value =
+                    "Downloaded ${result.fileName} (${format.extension.uppercase()}) to ${result.locationLabel}."
+                onComplete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Audio download failed", e)
+                _bannerMessage.value = e.localizedMessage
+                    ?: "Could not export ${format.extension.uppercase()} audio."
+            } finally {
+                _isExportingClip.value = false
+            }
+        }
+    }
+
+    fun downloadClipToUri(
+        context: Context,
+        clip: GeneratedClipEntity,
+        format: AudioExportFormat,
+        targetUri: Uri,
+        fileName: String,
+        onComplete: () -> Unit
+    ) {
+        if (!isClipFileAvailable(clip)) {
+            notifyClipMissingForDownload()
+            return
+        }
+        viewModelScope.launch {
+            _isExportingClip.value = true
+            try {
+                val result = AudioExportManager.saveToDocumentUri(
+                    context = context.applicationContext,
+                    sourcePath = clip.audioFilePath,
+                    format = format,
+                    targetUri = targetUri,
+                    chosenFileName = fileName
+                )
+                _bannerMessage.value =
+                    "Saved ${result.fileName} (${format.extension.uppercase()}) to ${result.locationLabel}."
+                onComplete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Audio folder save failed", e)
+                _bannerMessage.value = e.localizedMessage
+                    ?: "Could not save ${format.extension.uppercase()} file."
+            } finally {
+                _isExportingClip.value = false
+            }
+        }
     }
 
     fun stopActiveAudio() {

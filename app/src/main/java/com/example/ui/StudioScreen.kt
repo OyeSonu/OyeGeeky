@@ -1,5 +1,11 @@
 package com.example.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -69,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.EmotionAnalysis
 import com.example.ai.EmotionPresets
+import com.example.audio.AudioExportFormat
+import com.example.audio.AudioExportManager
 import com.example.audio.OfflineLocaleStatus
 import com.example.audio.OfflineVoiceOption
 import com.example.audio.PlaybackState
@@ -84,6 +92,7 @@ import com.example.ui.theme.StudioObsidian
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceHighest
 import com.example.ui.theme.VioletPulse
+import java.io.File
 import java.util.Locale
 
 @Composable
@@ -122,6 +131,10 @@ fun StudioScreen(
     onTogglePlayClip: (GeneratedClipEntity) -> Unit,
     onDeleteClip: (GeneratedClipEntity) -> Unit,
     onOpenPacksTab: () -> Unit,
+    isExportingClip: Boolean = false,
+    onClipFileMissingForDownload: () -> Unit = {},
+    onDownloadClipToDownloads: (GeneratedClipEntity, AudioExportFormat, () -> Unit) -> Unit = { _, _, _ -> },
+    onDownloadClipToUri: (GeneratedClipEntity, AudioExportFormat, Uri, String, () -> Unit) -> Unit = { _, _, _, _, _ -> },
     userDisplayName: String = "",
     onSignOutClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -129,6 +142,26 @@ fun StudioScreen(
     val context = LocalContext.current
     var showAccountDialog by remember { mutableStateOf(false) }
     var showToneControls by remember { mutableStateOf(false) }
+    var clipPendingDownload by remember { mutableStateOf<GeneratedClipEntity?>(null) }
+    var pendingSafClip by remember { mutableStateOf<GeneratedClipEntity?>(null) }
+    var pendingSafFormat by remember { mutableStateOf<AudioExportFormat?>(null) }
+    var pendingSafFileName by remember { mutableStateOf("") }
+
+    val saveToFolderLauncher = rememberLauncherForActivityResult(
+        contract = remember { CreateAudioDocumentContract() }
+    ) { uri ->
+        val clip = pendingSafClip
+        val format = pendingSafFormat
+        val name = pendingSafFileName
+        if (uri != null && clip != null && format != null) {
+            onDownloadClipToUri(clip, format, uri, name) {
+                clipPendingDownload = null
+            }
+        }
+        pendingSafClip = null
+        pendingSafFormat = null
+        pendingSafFileName = ""
+    }
 
     val readyVoices = voices.filter { it.downloadState == DownloadState.DOWNLOADED }
     val displayVoices = readyVoices.ifEmpty { voices }
@@ -877,7 +910,7 @@ fun StudioScreen(
                                 tint = AcidLime
                             )
                             Text(
-                                text = "Tap Generate above to create an audio clip you can play or share anywhere.",
+                                text = "Tap Generate above to create an audio clip you can play, download, or share anywhere.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -890,6 +923,13 @@ fun StudioScreen(
                         clip = clip,
                         playbackState = playbackState,
                         onTogglePlay = { onTogglePlayClip(clip) },
+                        onDownload = {
+                            if (clip.audioFilePath.isNotBlank() && File(clip.audioFilePath).exists()) {
+                                clipPendingDownload = clip
+                            } else {
+                                onClipFileMissingForDownload()
+                            }
+                        },
                         onShare = { shareAudioFile(context, clip.audioFilePath, clip.voiceName) },
                         onDelete = { onDeleteClip(clip) }
                     )
@@ -898,6 +938,31 @@ fun StudioScreen(
 
             item { Spacer(modifier = Modifier.height(12.dp)) }
         }
+    }
+
+    val targetDownloadClip = clipPendingDownload
+    if (targetDownloadClip != null) {
+        val formats = remember(targetDownloadClip.id, targetDownloadClip.audioFilePath) {
+            AudioExportManager.availableFormatsForFile(targetDownloadClip.audioFilePath)
+        }
+        ExportAudioFormatSheet(
+            clip = targetDownloadClip,
+            formats = formats,
+            isExporting = isExportingClip,
+            onDismiss = { clipPendingDownload = null },
+            onSaveToDownloads = { format ->
+                onDownloadClipToDownloads(targetDownloadClip, format) {
+                    clipPendingDownload = null
+                }
+            },
+            onSaveToFolder = { format ->
+                val fileName = AudioExportManager.buildDownloadFileName(targetDownloadClip.voiceName, format)
+                pendingSafClip = targetDownloadClip
+                pendingSafFormat = format
+                pendingSafFileName = fileName
+                saveToFolderLauncher.launch(format.mimeType to fileName)
+            }
+        )
     }
 
     if (showAccountDialog) {
@@ -999,5 +1064,20 @@ private fun EngineModeButton(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+private class CreateAudioDocumentContract : ActivityResultContract<Pair<String, String>, Uri?>() {
+    override fun createIntent(context: Context, input: Pair<String, String>): Intent {
+        val (mimeType, fileName) = input
+        return Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
+        return if (resultCode == Activity.RESULT_OK) intent?.data else null
     }
 }
