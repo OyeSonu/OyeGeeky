@@ -1,0 +1,158 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidVoiceProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.regionLabel is string && data.regionLabel.size() >= 1 && data.regionLabel.size() <= 40 &&
+             data.languageTag is string && data.languageTag.size() >= 2 && data.languageTag.size() <= 20 &&
+             data.category in ['PACK', 'CLONED', 'EXTERNAL_API'] &&
+             data.engineType in ['GEMINI_HYBRID', 'OFFLINE_SYSTEM', 'ELEVENLABS', 'SARVAM', 'OPENAI', 'CUSTOM_API'] &&
+             (!('accentStyle' in data) || (data.accentStyle is string && data.accentStyle.size() <= 120)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('geminiVoiceName' in data) || (data.geminiVoiceName is string && data.geminiVoiceName.size() <= 40)) &&
+             (!('stylePrompt' in data) || (data.stylePrompt is string && data.stylePrompt.size() <= 600)) &&
+             (!('pitch' in data) || (data.pitch is number && data.pitch >= 0.5 && data.pitch <= 2.0)) &&
+             (!('speed' in data) || (data.speed is number && data.speed >= 0.5 && data.speed <= 2.0)) &&
+             (!('downloadState' in data) || data.downloadState in ['NOT_DOWNLOADED', 'DOWNLOADING', 'DOWNLOADED']) &&
+             (!('userRating' in data) || (data.userRating is int && data.userRating >= 0 && data.userRating <= 5)) &&
+             (!('topTags' in data) || (data.topTags is string && data.topTags.size() <= 160)) &&
+             (!('externalModelId' in data) || (data.externalModelId is string && data.externalModelId.size() <= 120)) &&
+             (!('externalVoiceId' in data) || (data.externalVoiceId is string && data.externalVoiceId.size() <= 120)) &&
+             (!('externalEndpoint' in data) || (data.externalEndpoint is string && data.externalEndpoint.size() <= 300)) &&
+             (!('apiConfigId' in data) || (data.apiConfigId is string && data.apiConfigId.size() <= 64));
+    }
+
+    function isValidGeneratedClipMeta(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.voiceId is string && data.voiceId.size() >= 1 && data.voiceId.size() <= 128 &&
+             data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 100 &&
+             (!('languageTag' in data) || (data.languageTag is string && data.languageTag.size() <= 20)) &&
+             data.scriptText is string && data.scriptText.size() >= 1 && data.scriptText.size() <= 4000 &&
+             data.vibe is string && data.vibe.size() >= 1 && data.vibe.size() <= 60 &&
+             data.engineLabel is string && data.engineLabel.size() >= 1 && data.engineLabel.size() <= 80 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000;
+    }
+
+    function isValidPackReview(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.voiceId is string && isValidId(data.voiceId) &&
+             data.authorAlias is string && data.authorAlias.size() >= 1 && data.authorAlias.size() <= 60 &&
+             data.stars is int && data.stars >= 1 && data.stars <= 5 &&
+             data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 40 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 400 &&
+             data.visibility == 'public';
+    }
+
+    match /users/{userId}/voices/{voiceId} {
+      allow get: if isOwner(userId) && isValidId(voiceId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(voiceId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'regionLabel', 'languageTag', 'category', 'engineType', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'regionLabel', 'languageTag', 'accentStyle', 'description',
+                         'category', 'engineType', 'geminiVoiceName', 'stylePrompt', 'pitch', 'speed',
+                         'downloadState', 'userRating', 'topTags', 'externalModelId', 'externalVoiceId',
+                         'externalEndpoint', 'apiConfigId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidVoiceProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(voiceId) &&
+                       isValidVoiceProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'regionLabel', 'languageTag', 'accentStyle', 'description',
+                         'geminiVoiceName', 'stylePrompt', 'pitch', 'speed', 'downloadState',
+                         'userRating', 'topTags', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(voiceId);
+    }
+
+    match /users/{userId}/clips/{clipId} {
+      allow get: if isOwner(userId) && isValidId(clipId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(clipId) &&
+                       incoming().keys().hasAll(['userId', 'voiceId', 'voiceName', 'scriptText', 'vibe', 'engineLabel', 'durationMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'voiceId', 'voiceName', 'languageTag', 'scriptText',
+                         'vibe', 'engineLabel', 'durationMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidGeneratedClipMeta(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(clipId) &&
+                       isValidGeneratedClipMeta(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['scriptText', 'vibe', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(clipId);
+    }
+
+    match /pack_reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       incoming().keys().hasAll(['userId', 'voiceId', 'authorAlias', 'stars', 'tag', 'comment', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'voiceId', 'authorAlias', 'stars', 'tag', 'comment',
+                         'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPackReview(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidPackReview(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().voiceId == existing().voiceId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['stars', 'tag', 'comment', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reviewId) && existing().userId == request.auth.uid;
+    }
+  }
+}

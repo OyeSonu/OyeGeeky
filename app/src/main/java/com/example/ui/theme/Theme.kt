@@ -1,52 +1,84 @@
 package com.example.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme =
-  darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
+private val StudioDarkColorScheme = darkColorScheme(
+    primary = AcidLime,
+    onPrimary = OnAcidLime,
+    primaryContainer = AcidLimeMuted,
+    onPrimaryContainer = AcidLime,
+    secondary = SaffronAmber,
+    onSecondary = OnSaffron,
+    secondaryContainer = SaffronMuted,
+    onSecondaryContainer = SaffronAmber,
+    tertiary = VioletPulse,
+    onTertiary = OnViolet,
+    tertiaryContainer = VioletMuted,
+    onTertiaryContainer = VioletPulse,
+    background = StudioObsidian,
+    onBackground = TextPrimary,
+    surface = StudioSurface,
+    onSurface = TextPrimary,
+    surfaceVariant = StudioSurfaceElevated,
+    onSurfaceVariant = TextSecondary,
+    surfaceContainerLowest = StudioObsidian,
+    surfaceContainerLow = StudioSurface,
+    surfaceContainer = StudioSurfaceElevated,
+    surfaceContainerHigh = StudioSurfaceHighest,
+    outline = StudioBorder,
+    outlineVariant = StudioBorder.copy(alpha = 0.5f),
+    error = CoralError,
+    onError = StudioObsidian,
+    errorContainer = CoralMuted,
+    onErrorContainer = CoralError
+)
 
-private val LightColorScheme =
-  lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
+private val StudioLightColorScheme = lightColorScheme(
+    primary = LightPrimary,
+    onPrimary = LightSurface,
+    primaryContainer = AcidLime.copy(alpha = 0.35f),
+    onPrimaryContainer = LightPrimary,
+    secondary = LightSecondary,
+    onSecondary = LightSurface,
+    secondaryContainer = SaffronAmber.copy(alpha = 0.2f),
+    onSecondaryContainer = LightSecondary,
+    tertiary = VioletPulse,
+    onTertiary = LightSurface,
+    background = LightBg,
+    onBackground = LightText,
+    surface = LightSurface,
+    onSurface = LightText,
+    surfaceVariant = LightSurfaceAlt,
+    onSurfaceVariant = LightTextMuted,
+    outline = LightTextMuted.copy(alpha = 0.25f),
+    error = CoralError,
+    onError = LightSurface
+)
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-  )
+val StudioShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
+)
 
 @Composable
-fun MyApplicationTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = true,
-  content: @Composable () -> Unit,
+fun SwaraLabTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    val colorScheme = if (darkTheme) StudioDarkColorScheme else StudioLightColorScheme
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = Typography,
+        shapes = StudioShapes,
+        content = content
+    )
 }

@@ -1,3 +1,12 @@
 <resources>
-    <string name="app_name">SwaraLab</string>
+    <string name="app_name">AawazLab</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_clone">Clone</string>
+    <string name="nav_packs">Packs &amp; API</string>
+    <string name="studio_title">Creator TTS Studio</string>
+    <string name="clone_title">Voice Cloning Lab</string>
+    <string name="packs_title">Voice Packs &amp; APIs</string>
+    <string name="error_empty_script">Enter or paste a creator script first.</string>
+    <string name="error_no_voice">Select or download a voice model first.</string>
+    <string name="error_mic_denied">Microphone permission is needed to record your voice sample. You can still upload an audio file instead.</string>
 </resources>

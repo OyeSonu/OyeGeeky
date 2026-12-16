@@ -1,5 +1,5 @@
 {
-  "name": "SwaraLab",
+  "name": "AawazLab",
   "description": "Minimal Gen-Z AI voice cloning and text-to-speech studio for Indian creators with Hindi, Punjabi, Bhojpuri, Marathi, and regional accents powered by Gemini.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

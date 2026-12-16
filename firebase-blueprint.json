@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "VoiceProfile": {
+      "title": "VoiceProfile",
+      "description": "Cloud-synced voice model or downloaded pack preference owned by a creator.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the voice model."
+        },
+        "regionLabel": {
+          "type": "string",
+          "description": "Regional language label such as Hindi, Punjabi, Bhojpuri, or Marathi."
+        },
+        "languageTag": {
+          "type": "string",
+          "description": "BCP-47 language tag."
+        },
+        "accentStyle": {
+          "type": "string",
+          "description": "Detailed accent style description."
+        },
+        "description": {
+          "type": "string",
+          "description": "Vocal profile description."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["PACK", "CLONED", "EXTERNAL_API"],
+          "description": "Voice category."
+        },
+        "engineType": {
+          "type": "string",
+          "enum": ["GEMINI_HYBRID", "OFFLINE_SYSTEM", "ELEVENLABS", "SARVAM", "OPENAI", "CUSTOM_API"],
+          "description": "Synthesis engine identifier."
+        },
+        "geminiVoiceName": {
+          "type": "string",
+          "description": "Closest prebuilt Gemini speaker voice."
+        },
+        "stylePrompt": {
+          "type": "string",
+          "description": "TTS vocal delivery prompt."
+        },
+        "pitch": {
+          "type": "number",
+          "description": "Pitch multiplier between 0.5 and 2.0."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Speed multiplier between 0.5 and 2.0."
+        },
+        "downloadState": {
+          "type": "string",
+          "enum": ["NOT_DOWNLOADED", "DOWNLOADING", "DOWNLOADED"],
+          "description": "Local offline download status."
+        },
+        "userRating": {
+          "type": "integer",
+          "description": "User rating from 0 to 5."
+        },
+        "topTags": {
+          "type": "string",
+          "description": "Comma-separated tags."
+        },
+        "externalModelId": {
+          "type": "string",
+          "description": "Optional external provider model ID."
+        },
+        "externalVoiceId": {
+          "type": "string",
+          "description": "Optional external provider voice ID."
+        },
+        "externalEndpoint": {
+          "type": "string",
+          "description": "Optional external endpoint URL."
+        },
+        "apiConfigId": {
+          "type": "string",
+          "description": "Local API key vault reference ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "regionLabel", "languageTag", "category", "engineType", "createdAt", "updatedAt"]
+    },
+    "GeneratedClipMeta": {
+      "title": "GeneratedClipMeta",
+      "description": "Cloud-synced script and metadata for a generated creator voiceover.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "voiceId": {
+          "type": "string",
+          "description": "Associated voice model ID."
+        },
+        "voiceName": {
+          "type": "string",
+          "description": "Voice model name."
+        },
+        "languageTag": {
+          "type": "string",
+          "description": "BCP-47 language tag."
+        },
+        "scriptText": {
+          "type": "string",
+          "description": "Creator voiceover script."
+        },
+        "vibe": {
+          "type": "string",
+          "description": "Delivery vibe preset."
+        },
+        "engineLabel": {
+          "type": "string",
+          "description": "Engine label used for synthesis."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Clip duration in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "voiceId", "voiceName", "scriptText", "vibe", "engineLabel", "durationMs", "createdAt", "updatedAt"]
+    },
+    "PackReview": {
+      "title": "PackReview",
+      "description": "Community rating and short review for an Indian voice pack.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Reviewer Firebase Auth UID."
+        },
+        "voiceId": {
+          "type": "string",
+          "description": "Reviewed voice pack ID."
+        },
+        "authorAlias": {
+          "type": "string",
+          "description": "Non-PII creator handle."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Short creator tag."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Creator feedback comment."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Visibility marker for community list queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "voiceId", "authorAlias", "stars", "tag", "comment", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/voices/{voiceId}": {
+      "schema": { "$ref": "#/entities/VoiceProfile" },
+      "description": "User-scoped cloned voices, downloaded pack states, and external API voice definitions."
+    },
+    "/users/{userId}/clips/{clipId}": {
+      "schema": { "$ref": "#/entities/GeneratedClipMeta" },
+      "description": "User-scoped voiceover scripts and synthesis history."
+    },
+    "/pack_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PackReview" },
+      "description": "Community ratings and reviews for voice packs."
+    }
+  }
+}

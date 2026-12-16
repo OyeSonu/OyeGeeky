@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="generated_audio" path="generated_clips/" />
+    <files-path name="voice_clones" path="voice_clones/" />
+    <files-path name="voice_packs" path="voice_packs/" />
+</paths>
